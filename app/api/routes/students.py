@@ -1,5 +1,14 @@
-from fastapi import APIRouter                                        # import the required library
-from app.schemas.student import studentcreate                       # import the file from the same folder
+from fastapi import APIRouter,HTTPException,Depends                  # import the required library
+from sqlalchemy.orm import Session
+
+from app.schemas.student import StudentCreate,StudentResponse,StudentUpdate       # import the file from the same folder                 
+from app.db.database import get_db
+from app.services import student_service
+
+
+
+
+
 
 router = APIRouter()                                                # creating an object for APIRouter class
 
@@ -25,61 +34,81 @@ students = [                                                        # creating a
 ]
 
 
+# APPLICATION STARTING POINT
 
-@router.get("/students")                                    #endpoint to return all the student and their records available
-def get_students():
-    return students
-
-
-
-@router.get("/students/{student_id}")                   # endpoint to return selected student and their record
-def get_students(student_id: int):
-    for student in students:
-        if student["id"] == student_id:
-            return student
-    return {
-        "Student not found!! "                                  # error handling if no stdents available in the given id
-    }
-
-
-
-@router.post("/students")                                       # to add a new student in the student list
-def add_student(student:studentcreate):                 #studentcreate--validate variable(schema)
-    new_student = {
-        "id":len(students)+1,
-        "name":student.name,
-        "age":student.age,
-        "department":student.department
-    }
-    students.append(new_student)
-
-
-
-
-@router.delete("/students/{student_id}")                     # endpoint to delete a student record
-def delete_student(student_id:int):
-    for student in students:
-        if student["id"] == student_id:                     # checks that the given id matched the student id from the list
-            students.remove(student)                       # remove the matched id student
-            return{
-                "student record removed successfully"
-            }
+@router.get("/")
+def application_start():
     return{
-        "student ID not found!!"
+        "message":"Application started successfully"
     }
 
 
-@router.put("/students/{student_id}")
-def update_student(student_id:int,updated_record:studentcreate):
-    for student in students:
-        if student["id"] == student_id:
-            student["name"] = updated_record.name
-            student["age"] = updated_record.age
-            student["department"] = updated_record.department
 
-            return{
-                "Student record updated successfully"
-            }
+
+# RETRIVE ALL STUDENTS
+
+@router.get("/students",response_model=list[StudentResponse])                                    #endpoint to return all the student and their records available
+def get_students(db:Session=Depends(get_db)):
+    return student_service.get_all_students(db)
+
+
+
+
+# RETRIVE STUDENT BY ID
+
+@router.get("/students/{student_id}", response_model=StudentResponse)
+def get_student(student_id: int, db: Session = Depends(get_db)):
+    student = student_service.get_student_by_id(db, student_id)
+
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    return student
+
+
+
+
+#CREATE A NEW STUDENT
+
+@router.post("/students",response_model=StudentResponse,status_code=201)
+def create_student(student_data:StudentCreate, db:Session=Depends(get_db)):
+    new_student = student_service.create_student(db,student_data)
+
+    return new_student
+
+
+
+
+
+
+# DELETE A STUDENT BY ID
+
+@router.delete("/students/{student_id}")
+def delete_student(student_id:int,db:Session=Depends(get_db)):
+    deleted_student = student_service.delete_student(db,student_id)
+
+    if deleted_student is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Student not found!!"
+        )
     return{
-        "Student ID not found!!"
+        "message":"student deleted successfully!!"
     }
+
+
+
+
+
+
+#UPDATE A STUDENT USING THE ID
+
+@router.put("/students/{student_id}",response_model=StudentResponse)
+def update_student(student_id:int,student_data:StudentUpdate,db:Session=Depends(get_db)):
+    updated_student = student_service.update_student(db,student_id,student_data)
+    if updated_student is None:
+        raise HTTPException(
+            status_code=404,
+            detail="student not found!!"
+        )
+    return updated_student
